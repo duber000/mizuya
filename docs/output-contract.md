@@ -31,6 +31,19 @@ old shapes must adjust:
 
 Additive-only changes (no consumer action needed):
 
+- **Observation-level `contradicts` edges** (new `contradict` CLI command and
+  MCP tool): record that one observation contradicts another — live tension
+  between two visible beliefs, distinct from `supersedes` (a correction that
+  retires the old fact). Every `ObsRow` gains two additive fields:
+  `contradicts` (observation ids this one contradicts) and `contradicted_by`
+  (observation ids that contradict this one). Both are always arrays (`[]`
+  when none — never null), ordered newest-first by the linked observation's
+  `at`, and surface in `context` / `get_context` /
+  `search-observations` / `search_observations`, so consumers render
+  conflicts without re-running detection at read time. Links survive
+  `supersedes` / `hide_superseded` on either side. Writes are idempotent
+  (the `(src, rel, dst)` primary key dedupes), refuse unknown endpoints and
+  self-links, and allow cross-entity links. See the `contradict` rows below.
 - `observe --json` gains `observation_id`, `entity_id`, `source`, `at`,
   `supersedes` (its `id` key remains the entity id).
 - New `ObsWrite` shape; new `search-observations` command/tool; new
@@ -88,7 +101,9 @@ Entity      = { "id": string, "type": string, "name": string,
 ObsRow      = { "id": string /* uuid7 */, "text": string, "source": string,
                 "at": string /* UTC ISO 8601, millisecond precision, e.g. "2026-11-05T17:04:18.647Z" */,
                 "supersedes": string | null /* obs id this one corrects, null when none */,
-                "superseded_by": string | null /* obs id that corrects this one, null when none — a non-null value means DO NOT ACT on this fact */ }
+                "superseded_by": string | null /* obs id that corrects this one, null when none — a non-null value means DO NOT ACT on this fact */,
+                "contradicts": string[] /* obs ids this one contradicts (rel='contradicts'); always an array, [] when none; newest-first by the linked observation's at */,
+                "contradicted_by": string[] /* obs ids that contradict this one; always an array, [] when none; newest-first */ }
 ObsWrite    = { "id": string /* uuid7 of the new observation */, "entity_id": string,
                 "text": string /* the STORED (redacted) text */, "source": string /* stored, normalized label */,
                 "at": string /* UTC ISO 8601, millisecond precision */,
@@ -134,6 +149,7 @@ AttachResult= { "status": "attached" | "media-native" | "already-attached",
 | `observe` | `{"status": "observed", "id": string /* entity id */, "observation_id": string /* uuid7 of the new row */, "entity_id": string, "text": string /* the STORED (redacted) text */, "source": string /* stored, normalized label */, "at": string /* UTC ISO 8601 ms */, "supersedes": string \| null, "redacted": number /* secrets redacted by the gate */}` — plus the same two optional `embedding` keys when the refresh failed. `id` remains the entity id (unchanged); `observation_id` is the new observation's handle — pass it as `--supersedes` on a later correction |
 | `attach` | `AttachResult` — `status` is `"media-native"` (a media-native `type=media` entity was auto-created; the entity id is `media-<sha256[:12]>` when `--id` is omitted, so re-attaching the same bytes is idempotent), `"attached"`, or `"already-attached"` (identical bytes already on this entity — nothing stored). `redacted` is the count of secrets the text gate redacted from the candidate caption/source/name; on `already-attached` the candidate is discarded and `redacted` refers to it, not to stored data (the stored caption is unchanged) |
 | `relate` | `{"status": "related", "src": string, "rel": string, "dst": string}` |
+| `contradict` | `{"status": "contradicted", "src": string, "dst": string}` — records a `contradicts` edge between two observation ids (the `observation_id` `observe`/`add_observation` return). Idempotent; refuses unknown endpoints and self-links; cross-entity links allowed. The link surfaces on both sides as `contradicts` / `contradicted_by` on every `ObsRow` |
 | `search` | `SearchHit[]` (hybrid or, with `--regex`, FTS-regex hits with `score: 0`) |
 | `context` | `{"entity": Entity, "outgoing": ContextRow[], "incoming": ContextRow[], "observations": ObsRow[], "attachments": MediaRow[], "history"?: HistoryRow[]}` — `attachments` is additive-optional (listed newest-first; bytes never secret-scanned, `scanned: 0`); observations always newest-first and **superseded observations are hidden by default** (`--show-superseded` includes them; `--hide-superseded=false` also works); with `--depth > 1` the neighbors become `ReachableRow[]` and `"depth": number` is added; `history` appears only with `--history`. Refuses an archived entity with an error naming `mizuya unarchive --id <id>` |
 | `search-observations` | `ObsRow[]` — literal, case-insensitive substring match on observation text, newest-first; `--entity-id` narrows to one entity; `--limit` caps rows (default 10). The `%` and `_` LIKE metacharacters in the query are matched literally |
@@ -154,7 +170,7 @@ ready-to-run drill-down line per hit: `→ context --id <id> --history`.
 
 ## MCP tools
 
-Ten tools are registered. The read tools return the same shapes as their CLI
+Eleven tools are registered. The read tools return the same shapes as their CLI
 counterparts as JSON text: `search` → `SearchHit[]`, `get_context` → the
 `context` payload (now incl. `attachments`), `similar` → `SimilarHit[]`,
 `upsert_entity` → `Entity`, `search_observations` → `ObsRow[]`.
@@ -175,6 +191,15 @@ Write tools return structured JSON objects (never raw input echoes):
   unreachable. Pass `observation_id` as `supersedes` on a later correction.
 - `relate` → `{"status": "related", "src": string, "rel": string,
   "dst": string}` — `rel` is the stored (possibly redacted) label.
+- `contradict` → `{"status": "contradicted", "src": string, "dst": string}` —
+  takes two observation ids (the `observation_id` `add_observation` returns,
+  findable via `search_observations`) and records a `contradicts` edge: live
+  tension between two visible beliefs, distinct from `supersedes` (a
+  correction). Idempotent; refuses unknown endpoints and self-links;
+  cross-entity links allowed. The link surfaces on both sides as
+  `contradicts` / `contradicted_by` (arrays, always present) on every `ObsRow`
+  in `get_context` / `search_observations` output, and survives
+  supersedes / `hide_superseded` on either side.
 - `archive_entity` → `{"status": "archived" | "unarchived", "id": string}` —
   soft delete; see the `archive` CLI row above for exact semantics.
 - `attach_media` → `AttachResult` — the same object `attach --json` prints

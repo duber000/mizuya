@@ -9,6 +9,7 @@ import "path/filepath"
 import "stdlib/db"
 import "stdlib/json" as jsonpkg
 import "stdlib/sqlite"
+import "stdlib/string" as strpkg
 import "stdlib/test"
 import "testing"
 
@@ -31,6 +32,21 @@ type obsPayload
     Source: string as "source"
     At: string as "at"
     Redacted: int as "redacted"
+
+# contradictPayload is the typed shape of the contradict tool result.
+type contradictPayload
+    Status: string as "status"
+    Src: string as "src"
+    Dst: string as "dst"
+
+# ctxObservation is the link-bearing slice of a get_context result.
+type ctxObservation
+    Id: string as "id"
+    Contradicts: list of string as "contradicts"
+    ContradictedBy: list of string as "contradicted_by"
+
+type ctxObservationsPayload
+    Observations: list of ctxObservation as "observations"
 
 # attachPayload is the typed shape of the attach_media tool result.
 type attachPayload
@@ -112,6 +128,61 @@ func TestAddObservationReturnsStructuredPayload(t: reference testing.T)
         "observation_id must be present and non-empty",
     )
     test.AssertEqual(t, payload.Redacted, 0)
+
+func TestContradictReturnsStructuredPayload(t: reference testing.T)
+    dir, err := os.MkdirTemp("", "mizuya-mcp-test-")
+    test.AssertNoError(t, err)
+    defer
+        os.RemoveAll(dir) onerr discard
+    saved := mcpDBPath
+    mcpDBPath = filepath.Join(dir, "test.db")
+    defer
+        mcpDBPath = saved
+
+    pool := openMCPTestPool(t, dir)
+    _, uerr := upsertEntity(pool, "duck", "concept", "Donald Duck", "s", empty list of string)
+    test.AssertNoError(t, uerr)
+    calm, aerr := addObservation(pool, "duck", "duck is calm", "session", "")
+    test.AssertNoError(t, aerr)
+    furious, aerr2 := addObservation(pool, "duck", "duck is furious", "session", "")
+    test.AssertNoError(t, aerr2)
+    db.Close(pool) onerr discard
+
+    res, cerr := handleContradict(contradictArgs{Src: calm.Id, Dst: furious.Id})
+    ctr := handlerResult(t, res, cerr)
+    test.AssertFalse(t, ctr.IsError, "contradict must succeed")
+    body := handlerText(t, ctr)
+    payload, perr := jsonpkg.Parse of contradictPayload from body
+    test.AssertNoError(t, perr)
+    test.AssertEqual(t, payload.Status, "contradicted")
+    test.AssertEqual(t, payload.Src, calm.Id)
+    test.AssertEqual(t, payload.Dst, furious.Id)
+
+    # The link surfaces on both sides in get_context output, and the
+    # fields are always arrays (never null).
+    cres, gerr := handleGetContext(getContextArgs{Id: "duck", Depth: 1})
+    gctr := handlerResult(t, cres, gerr)
+    test.AssertFalse(t, gctr.IsError, "get_context must succeed")
+    gbody := handlerText(t, gctr)
+    test.AssertTrue(t, strpkg.Contains(gbody, "\"contradicts\": ["))
+    test.AssertTrue(t, strpkg.Contains(gbody, "\"contradicted_by\": ["))
+    ctx, cperr := jsonpkg.Parse of ctxObservationsPayload from gbody
+    test.AssertNoError(t, cperr)
+    test.AssertEqual(t, len(ctx.Observations), 2)
+    for row in ctx.Observations
+        if row.Id equals calm.Id
+            test.AssertEqual(t, len(row.Contradicts), 1)
+            test.AssertEqual(t, row.Contradicts[0], furious.Id)
+            test.AssertEqual(t, len(row.ContradictedBy), 0)
+        else
+            test.AssertEqual(t, len(row.ContradictedBy), 1)
+            test.AssertEqual(t, row.ContradictedBy[0], calm.Id)
+            test.AssertEqual(t, len(row.Contradicts), 0)
+
+    # Unknown endpoint: the tool errors cleanly instead of storing.
+    eres, eerr := handleContradict(contradictArgs{Src: calm.Id, Dst: "no-such-uuid"})
+    ectr := handlerResult(t, eres, eerr)
+    test.AssertTrue(t, ectr.IsError, "contradict with a bogus dst must fail")
 
 func TestAttachMediaReturnsStructuredPayload(t: reference testing.T)
     t.Setenv("MIZUYA_EMBED_PROVIDER", "hash")

@@ -5,6 +5,21 @@ workflow builds images on tag push.
 
 ## Unreleased
 
+### Added
+- **Observation-level `contradicts` edges** (bd-49ab36bc9f2e): new `contradict`
+  CLI command and MCP tool records that one observation contradicts another —
+  live tension between two visible beliefs, distinct from `supersedes` (a
+  correction that retires the old fact). Stored in a new `observation_links`
+  table (FK'd to `observations(id)` with `ON DELETE CASCADE`, PK-deduped on
+  `(src, rel, dst)` so writes are idempotent; cross-entity links allowed;
+  unknown endpoints and self-links refused). Every `ObsRow` in `context` /
+  `get_context` / `search-observations` / `search_observations` gains
+  additive `contradicts` / `contradicted_by` arrays (always arrays,
+  newest-first by the linked observation's `at`) so consumers render
+  conflict links without re-running detection at read time; links survive
+  `supersedes` / `hide_superseded` on either side. Contract additions are
+  additive-only — see `docs/output-contract.md`.
+
 ## 0.5.0 — 2026-11-27
 
 ### Breaking

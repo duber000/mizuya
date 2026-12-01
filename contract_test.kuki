@@ -64,12 +64,19 @@ func TestObsRowContract(t: reference testing.T)
         At: "2026-11-05T17:04:18.647Z",
         Supersedes: empty,
         SupersededBy: empty,
+        Contradicts: empty list of string,
+        ContradictedBy: empty list of string,
     }
-    assertJSONKeys(
-        t,
-        o,
-        list of string{"id", "text", "source", "at", "supersedes", "superseded_by"},
-    )
+    assertJSONKeys(t, o, list of string{
+        "id",
+        "text",
+        "source",
+        "at",
+        "supersedes",
+        "superseded_by",
+        "contradicts",
+        "contradicted_by",
+    })
 
 func TestObsWriteContract(t: reference testing.T)
     o := ObsWrite{

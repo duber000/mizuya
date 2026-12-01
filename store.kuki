@@ -236,7 +236,7 @@ func listObservationsRange(pool: db.Pool, id: string, since: string, until: stri
     parts = append(parts, "ORDER BY o.at DESC, o.id DESC")
     q := strpkg.Join(parts, " ")
     result := db.Query(pool, q, many args) |> db.ScanAll of ObsRow
-    return result, empty
+    return attachObsLinks(pool, result)
 
 # entityText assembles the concatenated text representation of an entity
 # (name + summary + observations), used as input to the configured embedder.
@@ -516,6 +516,96 @@ func searchObservations(pool: db.Pool, query: string, entityId: string, limit: i
     args = append(args, limit)
     q := strpkg.Join(parts, " ")
     result := db.Query(pool, q, many args) |> db.ScanAll of ObsRow
+    return attachObsLinks(pool, result)
+
+# --- Observation links (contradicts edges) ---
+
+# contradict records that the src observation contradicts the dst one —
+# live tension, not a correction: supersedes marks a dead fact, a
+# contradicts link marks two facts that both remain visible and
+# disagree. Both endpoints must exist (observation ids, not entity ids —
+# the ids add_observation / observe return); cross-entity links are
+# allowed. INSERT OR IGNORE on the (src, rel, dst) primary key keeps a
+# repeat call idempotent — the same conflict recorded twice is one
+# edge. No free text crosses this boundary, so unlike relate there is
+# nothing for the secret gate to scrub.
+func contradict(pool: db.Pool, src: string, dst: string) error
+    if src equals dst
+        return error "an observation cannot contradict itself: {src}"
+    okSrc, serr := db.Exists(pool, "SELECT 1 FROM observations WHERE id = ?", src)
+    if serr isnt empty
+        return serr
+    if not okSrc
+        return error "src observation not found: {src}"
+    okDst, derr := db.Exists(pool, "SELECT 1 FROM observations WHERE id = ?", dst)
+    if derr isnt empty
+        return derr
+    if not okDst
+        return error "dst observation not found: {dst}"
+    db.Exec(
+        pool,
+        "INSERT OR IGNORE INTO observation_links (src, rel, dst, created_at) VALUES (?, 'contradicts', ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+        src,
+        dst,
+    ) onerr return
+    return empty
+
+# obsLinkRow scans one observation_links endpoint pair.
+type obsLinkRow
+    Src: string as "src"
+    Dst: string as "dst"
+
+# attachObsLinks fills the Contradicts/ContradictedBy fields of every
+# row in obs with its contradicts edges, newest-first (the linked
+# observation's at DESC, id DESC — the same ordering pin as the
+# observations themselves). ScanAll leaves the two fields at their zero
+# value when the SELECT does not produce them, so this helper
+# normalizes them to empty arrays: the JSON contract always emits
+# arrays, never null. Links survive supersedes/hide_superseded on
+# either side — a conflict between a hidden (superseded) observation
+# and a live one still stands; consumers resolve the other endpoint id
+# themselves.
+func attachObsLinks(pool: db.Pool, obs: list of ObsRow) (list of ObsRow, error)
+    outLinks := empty map of string to list of string
+    inLinks := empty map of string to list of string
+    ids := empty list of string
+    for row in obs
+        outLinks[row.Id] = empty list of string
+        inLinks[row.Id] = empty list of string
+        ids = append(ids, row.Id)
+    if ids is empty
+        return obs, empty
+
+    # ids travel as one JSON array bound to a single placeholder and are
+    # expanded by json_each — the query text stays static (no
+    # interpolation of a hand-built IN list).
+    idsJSON, jerr := jsonpkg.Bytes(ids)
+    if jerr isnt empty
+        return empty list of ObsRow, jerr
+
+    outRows := db.Query(
+        pool,
+        "SELECT l.src AS src, l.dst AS dst FROM observation_links l JOIN observations o ON o.id = l.dst WHERE l.src IN (SELECT value FROM json_each(?)) ORDER BY o.at DESC, l.dst DESC",
+        idsJSON,
+    )
+        |> db.ScanAll of obsLinkRow
+    inRows := db.Query(
+        pool,
+        "SELECT l.src AS src, l.dst AS dst FROM observation_links l JOIN observations o ON o.id = l.src WHERE l.dst IN (SELECT value FROM json_each(?)) ORDER BY o.at DESC, l.src DESC",
+        idsJSON,
+    )
+        |> db.ScanAll of obsLinkRow
+
+    for r in outRows
+        outLinks[r.Src] = append(outLinks[r.Src], r.Dst)
+    for r in inRows
+        inLinks[r.Dst] = append(inLinks[r.Dst], r.Src)
+
+    result := empty list of ObsRow
+    for row in obs
+        row.Contradicts = outLinks[row.Id]
+        row.ContradictedBy = inLinks[row.Id]
+        result = append(result, row)
     return result, empty
 
 # --- Entity archive (soft delete) ---

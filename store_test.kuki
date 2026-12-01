@@ -145,6 +145,96 @@ func TestObservationSupersedes(t: reference testing.T)
     _, err = addObservation(pool, "duck", "x", "conversation", otherObs[0].Id)
     test.AssertError(t, err)
 
+# --- observations: contradicts links ---
+
+# TestContradictLinks: observation-level conflict edges — both directions
+# surface in context output, writes are idempotent and fail-closed on
+# unknown endpoints, self-links are refused, and cross-entity links are
+# allowed.
+func TestContradictLinks(t: reference testing.T)
+    pool, dir := openTestPool(t)
+    defer closeTestPool(pool, dir)
+
+    _, uerr := upsertEntity(pool, "duck", "concept", "Donald Duck", "s", empty list of string)
+    test.AssertNoError(t, uerr)
+    _, uerr2 := upsertEntity(pool, "grouse", "concept", "Grouse", "s", empty list of string)
+    test.AssertNoError(t, uerr2)
+
+    calm, aerr := addObservation(pool, "duck", "duck is calm", "conversation")
+    test.AssertNoError(t, aerr)
+    furious, aerr2 := addObservation(pool, "duck", "duck is furious", "conversation")
+    test.AssertNoError(t, aerr2)
+    honk, aerr3 := addObservation(pool, "grouse", "grouse honks", "conversation")
+    test.AssertNoError(t, aerr3)
+
+    # Fail-closed: unknown endpoints and self-links.
+    test.AssertError(t, contradict(pool, "no-such-uuid", furious.Id))
+    test.AssertError(t, contradict(pool, calm.Id, "no-such-uuid"))
+    test.AssertError(t, contradict(pool, calm.Id, calm.Id))
+
+    # Cross-entity link is allowed; a repeated edge stays one link.
+    test.AssertNoError(t, contradict(pool, calm.Id, honk.Id))
+    test.AssertNoError(t, contradict(pool, calm.Id, furious.Id))
+    test.AssertNoError(t, contradict(pool, calm.Id, furious.Id))
+
+    # Context output surfaces both directions; calm carries two links.
+    obs, lerr := listObservations(pool, "duck")
+    test.AssertNoError(t, lerr)
+    test.AssertEqual(t, len(obs), 2)
+    for row in obs
+        if row.Id equals calm.Id
+            test.AssertEqual(t, len(row.Contradicts), 2)
+            test.AssertTrue(t, furious.Id in row.Contradicts)
+            test.AssertTrue(t, honk.Id in row.Contradicts)
+            test.AssertEqual(t, len(row.ContradictedBy), 0)
+        else
+            test.AssertEqual(t, len(row.ContradictedBy), 1)
+            test.AssertEqual(t, row.ContradictedBy[0], calm.Id)
+            test.AssertEqual(t, len(row.Contradicts), 0)
+
+    # searchObservations rows carry the same link fields.
+    hits, serr := searchObservations(pool, "furious", "", 10)
+    test.AssertNoError(t, serr)
+    test.AssertEqual(t, len(hits), 1)
+    test.AssertEqual(t, len(hits[0].ContradictedBy), 1)
+    test.AssertEqual(t, hits[0].ContradictedBy[0], calm.Id)
+
+    # grouse sees the incoming link from calm.
+    obs, gerr := listObservations(pool, "grouse")
+    test.AssertNoError(t, gerr)
+    test.AssertEqual(t, len(obs), 1)
+    test.AssertEqual(t, len(obs[0].ContradictedBy), 1)
+    test.AssertEqual(t, obs[0].ContradictedBy[0], calm.Id)
+
+# TestContradictSurvivesSupersedes: a contradicts link outlives
+# hide_superseded on the linked side — hiding a corrected observation
+# does not erase the conflict it participated in.
+func TestContradictSurvivesSupersedes(t: reference testing.T)
+    pool, dir := openTestPool(t)
+    defer closeTestPool(pool, dir)
+
+    _, uerr := upsertEntity(pool, "duck", "concept", "Donald Duck", "s", empty list of string)
+    test.AssertNoError(t, uerr)
+
+    stale, aerr := addObservation(pool, "duck", "stale belief", "conversation")
+    test.AssertNoError(t, aerr)
+    live, aerr2 := addObservation(pool, "duck", "live belief", "conversation")
+    test.AssertNoError(t, aerr2)
+    test.AssertNoError(t, contradict(pool, live.Id, stale.Id))
+
+    # A correction retires the stale observation (supersedes), but the
+    # conflict link between live and stale stays visible.
+    _, cerr := addObservation(pool, "duck", "corrected belief", "conversation", stale.Id)
+    test.AssertNoError(t, cerr)
+
+    obs, lerr := listObservationsRange(pool, "duck", "", "", true)
+    test.AssertNoError(t, lerr)
+    test.AssertEqual(t, len(obs), 2)
+    for row in obs
+        if row.Id equals live.Id
+            test.AssertEqual(t, len(row.Contradicts), 1)
+            test.AssertEqual(t, row.Contradicts[0], stale.Id)
+
 func TestListObservationsRange(t: reference testing.T)
     pool, dir := openTestPool(t)
     defer closeTestPool(pool, dir)

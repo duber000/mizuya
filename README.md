@@ -166,13 +166,14 @@ and ranking instead of trusting rank alone.
 ## MCP Server
 
 The `mcp` subcommand starts a Model Context Protocol stdio server with
-10 tools that AI agents can use to read and write the knowledge graph:
+11 tools that AI agents can use to read and write the knowledge graph:
 
 | MCP Tool         | Description                                               |
 |------------------|-----------------------------------------------------------|
 | `upsert_entity`  | Create or update an entity (id, type, name, summary, tags); appends to version history. `tags` is a JSON array of strings — a tag containing a comma is rejected (the CLI takes a comma-separated list) |
 | `add_observation`| Append an observation (entity_id, text, source, supersedes). Returns a structured object with `observation_id` (pass it as `supersedes` to correct this observation later), `at`, `supersedes`, `redacted` |
 | `relate`         | Create a typed edge between two entities. Returns `{"status":"related","src","rel","dst"}` |
+| `contradict`     | Record that one observation contradicts another (src, dst — observation ids): live tension between two visible beliefs, distinct from `supersedes` (a correction). Returns `{"status":"contradicted","src","dst"}`; idempotent. The link surfaces on each side as `contradicts` / `contradicted_by` arrays in `get_context` / `search_observations` output |
 | `search`         | Hybrid search (BM25 + vector RRF; optional type/tag/since/until) |
 | `search_observations` | Literal substring search over observation texts (text, entity_id?, limit?); newest-first. The lookup that yields the `observation_id` to pass as `supersedes` |
 | `get_context`    | Entity + neighbors + observations (newest-first; superseded ones hidden by default — pass `hide_superseded: false` to include them, flagged via `superseded_by`) + media `attachments` (each marked unscanned); optional `history`, `since`, `until`. Refuses archived entities |
