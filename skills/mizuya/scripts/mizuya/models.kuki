@@ -85,6 +85,15 @@ type ReachableRow
 # corrects this one (null when nothing supersedes it) — so readers can
 # see a stale fact is stale without acting on it. Both are null (not
 # "") when absent, so consumers never special-case a sentinel.
+#
+# Contradicts/ContradictedBy are the observation-level conflict edges
+# (observation_links, always rel='contradicts' today): the ids this
+# observation contradicts and the ids that contradict it. Unlike
+# supersedes these are arrays (an observation can conflict with many),
+# always emitted as arrays (empty when none), ordered newest-first by
+# the linked observation's timestamp. A link survives supersedes and
+# hide_superseded on either side — a conflict between a hidden
+# (superseded) observation and a live one still stands.
 type ObsRow
     Id: string as "id"
     Text: string as "text"
@@ -92,6 +101,8 @@ type ObsRow
     At: string as "at"
     Supersedes: optional reference string as "supersedes"
     SupersededBy: optional reference string as "superseded_by"
+    Contradicts: list of string as "contradicts"
+    ContradictedBy: list of string as "contradicted_by"
 
 # ObsWrite is the receipt for a committed addObservation: the stored
 # (redacted) values plus the row's id and timestamp, so callers can

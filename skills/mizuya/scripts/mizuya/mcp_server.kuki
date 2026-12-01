@@ -48,6 +48,10 @@ type relateArgs
     Rel: string as "rel"
     Dst: string as "dst"
 
+type contradictArgs
+    Src: string as "src"
+    Dst: string as "dst"
+
 type searchArgs
     Query: string as "query"
     Limit: int as "limit"
@@ -197,11 +201,12 @@ func entityContextResource(uri: string) (string, error)
     data := jsonpkg.PrettyBytes(payload) onerr return "", error
     return data as string, empty
 
-# registerTools adds all 10 knowledge graph tools to the MCP server.
+# registerTools adds all 11 knowledge graph tools to the MCP server.
 func registerTools(server: reference mcp.Server)
     registerUpsertEntity(server)
     registerAddObservation(server)
     registerRelate(server)
+    registerContradict(server)
     registerSearchTool(server)
     registerSearchObservations(server)
     registerGetContext(server)
@@ -397,6 +402,50 @@ func handleRelate(args: relateArgs) (any, error)
     data := jsonpkg.PrettyBytes(payload) onerr return mcp.ErrorResult("json error: {error}"), empty
     return mcp.TextResult(data as string), empty
 
+# --- Tool: contradict ---
+
+func registerContradict(server: reference mcp.Server)
+    schema := jsonschema.Schema(list of jsonschema.Property{
+        jsonschema.Prop(
+            "src",
+            jsonschema.String,
+            "Id of the contradicting observation (the observation_id add_observation returns)",
+        ),
+        jsonschema.Prop("dst", jsonschema.String, "Id of the contradicted observation"),
+    })
+        |> jsonschema.Required(list of string{"src", "dst"})
+
+    mcp.ToolWithOpts of contradictArgs(
+        server,
+        "contradict",
+        "Record that one observation contradicts another — a live-tension link between two visible beliefs, distinct from supersedes (a correction that retires the old fact). Both observations stay visible; the link surfaces on each as contradicts / contradicted_by in get_context and search_observations output. Idempotent; cross-entity links allowed.",
+        schema,
+        mcp.ToolOpts{Idempotent: true},
+        handleContradict,
+    )
+
+func handleContradict(args: contradictArgs) (any, error)
+    if (args.Src is empty) or (args.Dst is empty)
+        return mcp.ErrorResult("src and dst are required"), empty
+    if args.Src equals args.Dst
+        return mcp.ErrorResult("an observation cannot contradict itself"), empty
+
+    pool := openMCPPool() onerr return mcp.ErrorResult("cannot open database: {error}"), empty
+    defer
+        db.Close(pool) onerr discard
+
+    cerr := contradict(pool, args.Src, args.Dst)
+    if cerr isnt empty
+        return mcp.ErrorResult("contradict failed: {cerr}"), empty
+
+    payload := ToolArgs{
+        "status": "contradicted",
+        "src": args.Src,
+        "dst": args.Dst,
+    }
+    data := jsonpkg.PrettyBytes(payload) onerr return mcp.ErrorResult("json error: {error}"), empty
+    return mcp.TextResult(data as string), empty
+
 # --- Tool: search ---
 
 func registerSearchTool(server: reference mcp.Server)
@@ -500,7 +549,7 @@ func registerGetContext(server: reference mcp.Server)
     mcp.ToolWithOpts of getContextArgs(
         server,
         "get_context",
-        "Get full context for an entity: its data, observations (each with id, text, source, at, supersedes, superseded_by; always newest-first; superseded ones hidden unless hide_superseded=false), and related entities up to depth hops (default 1). Set history=true to also see how the entity's stored state changed over time. Refuses archived entities.",
+        "Get full context for an entity: its data, observations (each with id, text, source, at, supersedes, superseded_by, contradicts, contradicted_by; always newest-first; superseded ones hidden unless hide_superseded=false), and related entities up to depth hops (default 1). Set history=true to also see how the entity's stored state changed over time. Refuses archived entities.",
         schema,
         mcp.ToolOpts{ReadOnly: true},
         handleGetContext,
@@ -867,7 +916,7 @@ func registerSearchObservations(server: reference mcp.Server)
     mcp.ToolWithOpts of searchObservationsArgs(
         server,
         "search_observations",
-        "Search observation texts by literal substring, newest first. This is the lookup that yields the id to pass as supersedes when correcting an earlier observation. Each row carries id, text, source, at, supersedes, superseded_by (null when absent).",
+        "Search observation texts by literal substring, newest first. This is the lookup that yields the id to pass as supersedes when correcting an earlier observation, or as src/dst to contradict. Each row carries id, text, source, at, supersedes, superseded_by (null when absent), contradicts, contradicted_by (arrays, empty when none).",
         schema,
         mcp.ToolOpts{ReadOnly: true},
         handleSearchObservations,

@@ -29,6 +29,17 @@ const entitiesSQL = "CREATE TABLE IF NOT EXISTS entities (id TEXT PRIMARY KEY, t
 
 const relationsSQL = "CREATE TABLE IF NOT EXISTS relations (src TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE, rel TEXT NOT NULL, dst TEXT NOT NULL REFERENCES entities(id) ON DELETE CASCADE, data TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), PRIMARY KEY (src, rel, dst))"
 
+# observation_links is the observation-to-observation edge table — the
+# sibling of observations.supersedes. supersedes is a correction (single
+# target; the superseded fact is dead), while observation_links records
+# live tension between two observations that both remain visible beliefs.
+# Today every write uses rel='contradicts'; the rel column exists so a
+# future observation-edge vocabulary never needs a schema migration. The
+# (src, rel, dst) primary key dedupes like relations do. Endpoints FK to
+# observations(id) with ON DELETE CASCADE: observations are only
+# hard-deleted with their entity, and a link must not outlive either side.
+const observationLinksSQL = "CREATE TABLE IF NOT EXISTS observation_links (src TEXT NOT NULL REFERENCES observations(id) ON DELETE CASCADE, rel TEXT NOT NULL DEFAULT 'contradicts', dst TEXT NOT NULL REFERENCES observations(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')), PRIMARY KEY (src, rel, dst))"
+
 # Observations are first-class rows — timestamped, sourced, and linkable
 # to the correction that supersedes them. The id default uses uuid(7) for
 # time-ordered UUIDs (better B-tree locality than v4) — requires the uuid
@@ -123,6 +134,10 @@ const triggerAU = "CREATE TRIGGER IF NOT EXISTS entities_au AFTER UPDATE ON enti
 
 const idxRelDst = "CREATE INDEX IF NOT EXISTS idx_relations_dst ON relations(dst)"
 
+# The PK covers src-anchored lookups; the reverse direction (contradicted_by)
+# needs its own index.
+const idxObsLinksDst = "CREATE INDEX IF NOT EXISTS idx_observation_links_dst ON observation_links(dst)"
+
 const idxEntityType = "CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(type)"
 
 const idxEntityUpdated = "CREATE INDEX IF NOT EXISTS idx_entities_updated ON entities(updated_at)"
@@ -166,6 +181,7 @@ func initDB(pool: db.Pool) error
         db.TxExec(tx, entitiesSQL) onerr return
         db.TxExec(tx, relationsSQL) onerr return
         db.TxExec(tx, observationsSQL) onerr return
+        db.TxExec(tx, observationLinksSQL) onerr return
         db.TxExec(tx, entityHistorySQL) onerr return
         db.TxExec(tx, embeddingsSQL) onerr return
         db.TxExec(tx, embeddingsRebuildSQL) onerr return
@@ -183,6 +199,7 @@ func initDB(pool: db.Pool) error
         db.TxExec(tx, triggerAD) onerr return
         db.TxExec(tx, triggerAU) onerr return
         db.TxExec(tx, idxRelDst) onerr return
+        db.TxExec(tx, idxObsLinksDst) onerr return
         db.TxExec(tx, idxEntityType) onerr return
         db.TxExec(tx, idxEntityUpdated) onerr return
         db.TxExec(tx, idxObsEntity) onerr return

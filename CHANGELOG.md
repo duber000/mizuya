@@ -3,7 +3,7 @@
 All notable changes to mizuya. Versions are git tags (`vX.Y.Z`); the Docker
 workflow builds images on tag push.
 
-## Unreleased
+## 0.6.0 — 2026-12-01
 
 ### Added
 - **Observation-level `contradicts` edges** (bd-49ab36bc9f2e): new `contradict`
