@@ -5,7 +5,8 @@
 # the streamable HTTP transport, so the server can run as a daemon (e.g. a
 # user systemd unit) that several clients reach by URL.
 #
-# Transport: the go-sdk StreamableHTTPHandler in stateless mode (protocol
+# Transport: stdlib/mcp's HTTPHandler (the go-sdk StreamableHTTPHandler) in
+# stateless mode (protocol
 # 2026-07-28). Every POST is a self-contained request with an ephemeral
 # session — nothing to lose on restart, nothing for a client to re-establish.
 # mizuya's tools never call back into the client (no Elicit/Progress), so
@@ -33,8 +34,6 @@ import "stdlib/log"
 import "stdlib/mcp"
 import "stdlib/string" as strpkg
 import "time"
-
-import "github.com/modelcontextprotocol/go-sdk/mcp" as gomcp
 
 # minTokenLen is the shortest bearer token accepted: a hex-encoded 128-bit
 # secret. `openssl rand -hex 32` gives 64 chars.
@@ -136,16 +135,15 @@ func resolveMCPToken(tokenFile: string) (string, error)
 # newMCPHTTPHandler builds the stateless streamable-HTTP handler for server
 # and puts it behind the bearer gate. Tests drive it through httptest.
 func newMCPHTTPHandler(server: reference mcp.Server, token: string) http.Handler
-    sdkOpts := gomcp.StreamableHTTPOptions{
+    # A client that disconnects mid-call cancels the handler, so an
+    # abandoned slow embed does not keep running. KeepAlive stays at the
+    # SDK default (30s SSE comments): a cold embedding-model load holds the
+    # response stream open past any proxy's idle cutoff.
+    handler := mcp.HTTPHandler(server, reference of mcp.HTTPOptions{
         Stateless: true,
         PropagateRequestCancellation: true,
-    }
-    # A client that disconnects mid-call cancels the handler, so an
-    # abandoned slow embed does not keep running.
-
-    getServer := func(_req: reference http.Request) reference gomcp.Server
-        return server
-    return bearerAuth(gomcp.NewStreamableHTTPHandler(getServer, reference of sdkOpts), token)
+    })
+    return bearerAuth(handler, token)
 
 # startMCPHTTP serves server over streamable HTTP (stateless) behind the
 # bearer gate. WriteTimeout is raised from the stdlib default (10s): a cold
