@@ -4,3 +4,14 @@ main.go
 .agents/skills/kukicha/SKILL.md
 *.go
 .beads/
+/bench_test.go
+/contract_test.go
+/embed_test.go
+/mcp_http_test.go
+/mcp_tools_test.go
+/media_test.go
+/phase3_test.go
+/reembed_test.go
+/snapshot_test.go
+/store_test.go
+/testutil_test.go

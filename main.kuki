@@ -283,7 +283,7 @@ func makeMCPCmd() reference cli.Command
 func makeImportOKFCmd() reference cli.Command
     return cli.NewCommand(
         "import-okf",
-        "Import an OKF knowledge bundle (SPEC v0.2: index.md + log.md + concept dirs with OKF front matter) into the knowledge graph",
+        "Import an OKF knowledge bundle (OKF v0.3: index.md + log.md + concept dirs with OKF front matter) into the knowledge graph",
     )
         |> .RestArg("dir", "Path to a directory containing the OKF bundle")
         |> .StringFlag(
@@ -1222,7 +1222,7 @@ type OKFGenerated
     By: string
     At: string
 
-# OKFFrontMatter is the OKF v0.2 concept front-matter shape the importer
+# OKFFrontMatter is the OKF v0.3 concept front-matter shape the importer
 # reads. Unknown keys are ignored; tags accepts both [a, b] and block-list
 # YAML. Field names are chosen so their lowercased forms ARE the OKF wire
 # keys — kukicha's `as "..."` aliases transpile to Go json tags, which

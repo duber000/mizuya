@@ -1,13 +1,13 @@
 module mizuya
 
-go 1.27.4
+go 1.27.5
 
 replace kukicha.org/stdlib => ./.kukicha/stdlib
 
 require (
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/ncruces/go-sqlite3 v0.38.2
-	kukicha.org/stdlib v0.86.13
+	kukicha.org/stdlib v0.86.14
 )
 
 require (
