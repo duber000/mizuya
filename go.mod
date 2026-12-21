@@ -7,7 +7,7 @@ replace kukicha.org/stdlib => ./.kukicha/stdlib
 require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/ncruces/go-sqlite3 v0.39.0
-	kukicha.org/stdlib v0.86.15
+	kukicha.org/stdlib v0.86.16
 )
 
 require (

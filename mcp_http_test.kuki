@@ -158,25 +158,25 @@ func TestStreamableHTTPBearerGate(t: reference testing.T)
     defer ctx.Cancel(h)
 
     # Without the token the handshake itself is refused.
-    _, noAuth := mcp.ConnectWithClient(h.Ctx, endpoint, inProcessClient(handler, ""))
+    _, noAuth := mcp.ConnectWithClient(h, endpoint, inProcessClient(handler, ""))
     test.AssertTrue(t, noAuth isnt empty)
 
     # So is the wrong token.
-    _, wrong := mcp.ConnectWithClient(h.Ctx, endpoint, inProcessClient(handler, otherToken))
+    _, wrong := mcp.ConnectWithClient(h, endpoint, inProcessClient(handler, otherToken))
     test.AssertTrue(t, wrong isnt empty)
 
     # With the right token, initialize, tools/list and tools/call round-trip
     # through the real stateless handler.
-    session, cerr := mcp.ConnectWithClient(h.Ctx, endpoint, inProcessClient(handler, testToken))
+    session, cerr := mcp.ConnectWithClient(h, endpoint, inProcessClient(handler, testToken))
     test.AssertNoError(t, cerr)
     if cerr isnt empty
         return
-    tools, lerr := mcp.ListTools(h.Ctx, session)
+    tools, lerr := mcp.ListTools(h, session)
     test.AssertNoError(t, lerr)
     test.AssertEqual(t, len(tools), 1)
     if len(tools) equals 1
         test.AssertEqual(t, tools[0].Name, "ping")
-    res, callErr := mcp.CallTool(h.Ctx, session, "ping", empty map of string to any)
+    res, callErr := mcp.CallTool(h, session, "ping", empty map of string to any)
     test.AssertNoError(t, callErr)
     test.AssertEqual(t, res.Text, "pong")
     mcp.Close(session) onerr discard
