@@ -320,7 +320,7 @@ func extractVideoFrames(file: string, maxFrames: int) (list of list of byte, err
     )
     if cErr isnt empty
         return empty, error "ffmpeg failed on {file}: {cErr:w}"
-    entries := files.ListFiles(dir) onerr return empty, error "cannot list extracted frames: {error:w}"
+    entries := files.List(dir) onerr return empty, error "cannot list extracted frames: {error:w}"
 
     frames := empty list of list of byte
     for _, entry in entries

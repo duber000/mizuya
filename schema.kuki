@@ -304,7 +304,7 @@ func migrateVec1Schema(pool: db.Pool) error
             pool,
             "SELECT count(*) FROM sqlite_schema WHERE name IN ('embeddings_raw', 'embeddings_raw_after_entity_delete')",
         ) onerr return
-        if stale as int equals 0
+        if (stale as int) equals 0
             return empty
         db.Transaction(pool, tx =>
             db.TxExec(tx, "DROP TABLE IF EXISTS embeddings_raw") onerr return
