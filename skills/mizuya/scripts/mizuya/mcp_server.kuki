@@ -218,7 +218,7 @@ func registerTools(server: reference mcp.Server)
 # --- Tool: upsert_entity ---
 
 func registerUpsertEntity(server: reference mcp.Server)
-    schema := jsonschema.Schema(list of jsonschema.Property{
+    schemaBase := jsonschema.Schema(list of jsonschema.Property{
         jsonschema.Prop(
             "id",
             jsonschema.String,
@@ -232,8 +232,8 @@ func registerUpsertEntity(server: reference mcp.Server)
             jsonschema.Array,
             "JSON array of string tags, e.g. [\"mcp\", \"memory\"]. The CLI takes a comma-separated list; over MCP a tag containing a comma is rejected.",
         ),
-    })
-        |> jsonschema.Required(list of string{"id", "type", "name"})
+    }) onerr panic "upsert_entity schema: {error}"
+    schema := schemaBase |> jsonschema.Required(list of string{"id", "type", "name"})
 
     mcp.ToolWithOpts of upsertEntityArgs(
         server,
@@ -287,7 +287,7 @@ func handleUpsertEntity(args: upsertEntityArgs) (any, error)
 # --- Tool: add_observation ---
 
 func registerAddObservation(server: reference mcp.Server)
-    schema := jsonschema.Schema(list of jsonschema.Property{
+    schemaBase := jsonschema.Schema(list of jsonschema.Property{
         jsonschema.Prop("entity_id", jsonschema.String, "Entity to observe"),
         jsonschema.Prop("text", jsonschema.String, "The observation text"),
         jsonschema.Prop(
@@ -300,8 +300,8 @@ func registerAddObservation(server: reference mcp.Server)
             jsonschema.String,
             "Id of an observation on this entity that this one corrects. The old observation is kept (append-only); this link marks it superseded. Omit when correcting nothing.",
         ),
-    })
-        |> jsonschema.Required(list of string{"entity_id", "text"})
+    }) onerr panic "add_observation schema: {error}"
+    schema := schemaBase |> jsonschema.Required(list of string{"entity_id", "text"})
 
     mcp.ToolWithOpts of addObservationArgs(
         server,
@@ -361,7 +361,7 @@ func handleAddObservation(args: addObservationArgs) (any, error)
 # --- Tool: relate ---
 
 func registerRelate(server: reference mcp.Server)
-    schema := jsonschema.Schema(list of jsonschema.Property{
+    schemaBase := jsonschema.Schema(list of jsonschema.Property{
         jsonschema.Prop("src", jsonschema.String, "Source entity id"),
         jsonschema.Prop(
             "rel",
@@ -369,8 +369,8 @@ func registerRelate(server: reference mcp.Server)
             "Relation label: uses, depends_on, part_of, related_to, authored_by",
         ),
         jsonschema.Prop("dst", jsonschema.String, "Destination entity id"),
-    })
-        |> jsonschema.Required(list of string{"src", "rel", "dst"})
+    }) onerr panic "relate schema: {error}"
+    schema := schemaBase |> jsonschema.Required(list of string{"src", "rel", "dst"})
 
     mcp.ToolWithOpts of relateArgs(
         server,
@@ -405,15 +405,15 @@ func handleRelate(args: relateArgs) (any, error)
 # --- Tool: contradict ---
 
 func registerContradict(server: reference mcp.Server)
-    schema := jsonschema.Schema(list of jsonschema.Property{
+    schemaBase := jsonschema.Schema(list of jsonschema.Property{
         jsonschema.Prop(
             "src",
             jsonschema.String,
             "Id of the contradicting observation (the observation_id add_observation returns)",
         ),
         jsonschema.Prop("dst", jsonschema.String, "Id of the contradicted observation"),
-    })
-        |> jsonschema.Required(list of string{"src", "dst"})
+    }) onerr panic "contradict schema: {error}"
+    schema := schemaBase |> jsonschema.Required(list of string{"src", "dst"})
 
     mcp.ToolWithOpts of contradictArgs(
         server,
@@ -449,7 +449,7 @@ func handleContradict(args: contradictArgs) (any, error)
 # --- Tool: search ---
 
 func registerSearchTool(server: reference mcp.Server)
-    schema := jsonschema.Schema(list of jsonschema.Property{
+    schemaBase := jsonschema.Schema(list of jsonschema.Property{
         jsonschema.Prop(
             "query",
             jsonschema.String,
@@ -480,8 +480,8 @@ func registerSearchTool(server: reference mcp.Server)
             jsonschema.String,
             "Only entities updated on/before this YYYY-MM-DD (whole day inclusive)",
         ),
-    })
-        |> jsonschema.Required(list of string{"query"})
+    }) onerr panic "search schema: {error}"
+    schema := schemaBase |> jsonschema.Required(list of string{"query"})
 
     mcp.ToolWithOpts of searchArgs(
         server,
@@ -520,7 +520,7 @@ func handleSearch(args: searchArgs) (any, error)
 # --- Tool: get_context ---
 
 func registerGetContext(server: reference mcp.Server)
-    schema := jsonschema.Schema(list of jsonschema.Property{
+    schemaBase := jsonschema.Schema(list of jsonschema.Property{
         jsonschema.Prop("id", jsonschema.String, "Entity id to get context for"),
         jsonschema.Prop(
             "depth",
@@ -543,8 +543,8 @@ func registerGetContext(server: reference mcp.Server)
             jsonschema.Boolean,
             "Omit observations that a newer observation supersedes. Default true: superseded observations are omitted unless you pass false, in which case they are included, flagged via their superseded_by field. Observations are always newest-first.",
         ),
-    })
-        |> jsonschema.Required(list of string{"id"})
+    }) onerr panic "get_context schema: {error}"
+    schema := schemaBase |> jsonschema.Required(list of string{"id"})
 
     mcp.ToolWithOpts of getContextArgs(
         server,
@@ -655,7 +655,7 @@ func registerSimilarTool(server: reference mcp.Server)
             jsonschema.String,
             "Only entities updated on/before this YYYY-MM-DD (whole day inclusive)",
         ),
-    })
+    }) onerr panic "similar schema: {error}"
 
     mcp.ToolWithOpts of similarArgs(
         server,
@@ -742,7 +742,7 @@ func registerAttachMedia(server: reference mcp.Server)
             "Name for an auto-created media-native entity (default: file basename)",
         ),
         jsonschema.Prop("source", jsonschema.String, "Source label (default: agent)"),
-    })
+    }) onerr panic "attach_media schema: {error}"
 
     mcp.ToolWithOpts of attachMediaArgs(
         server,
@@ -847,7 +847,7 @@ func registerSimilarMedia(server: reference mcp.Server)
             "Narrow hits to image, audio, or video (default: any)",
         ),
         jsonschema.Prop("limit", jsonschema.Integer, "Max results (default: 5)"),
-    })
+    }) onerr panic "similar_media schema: {error}"
 
     mcp.ToolWithOpts of similarMediaArgs(
         server,
@@ -894,7 +894,7 @@ func handleSimilarMedia(args: similarMediaArgs) (any, error)
 # --- Tool: search_observations ---
 
 func registerSearchObservations(server: reference mcp.Server)
-    schema := jsonschema.Schema(list of jsonschema.Property{
+    schemaBase := jsonschema.Schema(list of jsonschema.Property{
         jsonschema.Prop(
             "text",
             jsonschema.String,
@@ -910,8 +910,8 @@ func registerSearchObservations(server: reference mcp.Server)
             jsonschema.Integer,
             "Max observations returned (default 10), newest first",
         ),
-    })
-        |> jsonschema.Required(list of string{"text"})
+    }) onerr panic "search_observations schema: {error}"
+    schema := schemaBase |> jsonschema.Required(list of string{"text"})
 
     mcp.ToolWithOpts of searchObservationsArgs(
         server,
@@ -942,15 +942,15 @@ func handleSearchObservations(args: searchObservationsArgs) (any, error)
 # --- Tool: archive_entity ---
 
 func registerArchiveEntity(server: reference mcp.Server)
-    schema := jsonschema.Schema(list of jsonschema.Property{
+    schemaBase := jsonschema.Schema(list of jsonschema.Property{
         jsonschema.Prop("id", jsonschema.String, "Entity to archive or unarchive"),
         jsonschema.Prop(
             "archived",
             jsonschema.Boolean,
             "true to archive (hide from search, similar, list, drift, suggestions, neighbor lists, and get_context); false to restore",
         ),
-    })
-        |> jsonschema.Required(list of string{"id", "archived"})
+    }) onerr panic "archive_entity schema: {error}"
+    schema := schemaBase |> jsonschema.Required(list of string{"id", "archived"})
 
     mcp.ToolWithOpts of archiveEntityArgs(
         server,
