@@ -12,9 +12,17 @@ workaround it would delete. File at the kukicha repository
 | # | Item | Status |
 |---|------|--------|
 | 1 | `as "..."` aliases ignored by `parse.YAML` | ✅ **FIXED in v0.86.16** — workaround deleted |
-| 2 | Value-enum `String()` returns the case name | ❌ reproduces — open |
+| 2 | Value-enum `String()` returns the case name | ❌ reproduces — filed as `bd-eb40a03d70e6` |
 | 3 | `test.AssertEqual` DeepEqual strictness | ✅ **FIXED in v0.86.15** — workaround deleted |
-| 4 | `semantic/opaque-struct-literal` on `T{}` | ❌ reproduces — open |
+| 4 | `semantic/opaque-struct-literal` on `T{}` | ❌ reproduces — filed as `bd-64e8b1b03ef2` |
+
+Items 2 and 4 were filed on the kukicha beads board
+(`~/repos/go/kukicha/.beads/beads.db`) on 2026-12-31 — no existing or
+adjacent issue covered either (all 178 issues searched by title and
+description). They are **local beads items, not Tangled issues**: kukicha's
+AGENTS.md priority-3 rule 12 asks for `tg issue create --repo
+naturastudere.tngl.sh/kukicha`, so promote them there if upstream wants the
+public tracker.
 
 Items 1 and 3 are kept below with their original bodies (marked FIXED) so the
 reproducers stay on record. Tree health on 0.87.3 after the cleanup:
@@ -105,7 +113,10 @@ with a comment explaining the limitation. Both are gone as of 2026-12-31.
 
 ---
 
-## 2. Value-enum `String()` returns the case name, not the declared wire value — ❌ OPEN on v0.87.3
+## 2. Value-enum `String()` returns the case name, not the declared wire value — ❌ OPEN on v0.87.3 (filed: `bd-eb40a03d70e6`)
+
+**Filed 2026-12-31** on the kukicha beads board as `bd-eb40a03d70e6`
+(bug, low, labels `codegen,stdlib,verified-repro`).
 
 **Re-verified 2026-12-31 on 0.87.3:** still reproduces unchanged.
 `print(E.Project.String())` prints `Project`, and codegen still emits the
@@ -276,7 +287,10 @@ About twenty `as int` / `as int64` casts across mizuya's tests
 
 ---
 
-## 4. `semantic/opaque-struct-literal` rejects a field-less zero-value literal — ❌ OPEN on v0.87.3
+## 4. `semantic/opaque-struct-literal` rejects a field-less zero-value literal — ❌ OPEN on v0.87.3 (filed: `bd-64e8b1b03ef2`)
+
+**Filed 2026-12-31** on the kukicha beads board as `bd-64e8b1b03ef2`
+(bug, low, labels `semantic,lint,verified-repro`).
 
 **Re-verified 2026-12-31 on 0.87.3:** still reproduces with the same message
 and hint (`var p: db.Pool = db.Pool{}`).
