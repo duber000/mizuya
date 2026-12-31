@@ -12,9 +12,9 @@ import "stdlib/test"
 import "testing"
 
 # countVecDim returns how many vec1 metadata rows carry dim = d.
-func countVecDim(pool: db.Pool, d: int) (int, error)
+func countVecDim(pool: db.Pool, d: int) (int64, error)
     count := db.Count(pool, "SELECT count(*) FROM embeddings_vec WHERE dim = ?", d) onerr return 0, error
-    return count as int, empty
+    return count, empty
 
 # embeddingMetaRow scans vec1 provenance metadata.
 type embeddingMetaRow
@@ -218,7 +218,7 @@ func TestMigrateCurrentVec1SchemaDropsStaleRawStore(t: reference testing.T)
         pool,
         "SELECT count(*) FROM sqlite_schema WHERE type = 'trigger' AND name = 'embeddings_raw_after_entity_delete'",
     ) onerr return
-    test.AssertEqual(t, triggerCount as int, 0)
+    test.AssertEqual(t, triggerCount, 0)
     meta, qErr := readEmbeddingMeta(pool, "alpha")
     test.AssertNoError(t, qErr)
     test.AssertEqual(t, meta.Model, EmbedModel)
@@ -280,4 +280,4 @@ func TestReembedHashFallbackLeavesMediaUntouched(t: reference testing.T)
     # media_raw stays empty — the fallback cannot embed media, and the
     # rebuild must not pretend otherwise.
     count := db.Count(pool, "SELECT count(*) FROM media_raw") onerr return
-    test.AssertEqual(t, count as int, 0)
+    test.AssertEqual(t, count, 0)

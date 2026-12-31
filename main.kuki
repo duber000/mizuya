@@ -1212,9 +1212,8 @@ type OKFGenerated
 
 # OKFFrontMatter is the OKF v0.3 concept front-matter shape the importer
 # reads. Unknown keys are ignored; tags accepts both [a, b] and block-list
-# YAML. Field names are chosen so their lowercased forms ARE the OKF wire
-# keys — kukicha's `as "..."` aliases transpile to Go json tags, which
-# yaml.v3 (behind parse.YAML) ignores, so the names must match natively.
+# YAML. `as "..."` aliases are honored by parse.YAML since kukicha v0.86.16,
+# so the wire keys are spelled explicitly.
 type OKFFrontMatter
     Type: string
     Title: string
@@ -1222,7 +1221,7 @@ type OKFFrontMatter
     Resource: string
     Tags: list of string
     Status: string
-    Stale_after: string
+    StaleAfter: string as "stale_after"
     Generated: OKFGenerated
 
 # splitFrontMatter splits raw markdown into the front-matter YAML text

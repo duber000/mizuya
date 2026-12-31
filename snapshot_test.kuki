@@ -55,9 +55,9 @@ func TestSnapshotVerifyRoundTrip(t: reference testing.T)
     # Verify passes while the source pool is still open.
     report, vErr := verifySnapshot(out)
     test.AssertNoError(t, vErr)
-    test.AssertEqual(t, report.Entities, 2 as int64)
-    test.AssertEqual(t, report.Observations, 1 as int64)
-    test.AssertEqual(t, report.Relations, 1 as int64)
+    test.AssertEqual(t, report.Entities, 2)
+    test.AssertEqual(t, report.Observations, 1)
+    test.AssertEqual(t, report.Relations, 1)
 
     # The source pool stays usable after the snapshot (VACUUM INTO is online).
     _, uerr := upsertEntity(pool, "goose", "concept", "Goose", "v1", empty list of string)

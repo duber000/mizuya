@@ -122,7 +122,7 @@ func TestObservationSupersedes(t: reference testing.T)
     test.AssertNoError(t, err)
     test.AssertEqual(t, len(obs), 1)
     first := obs[0]
-    test.AssertEqual(t, obsRefStr(first.Supersedes), "")
+    test.AssertEqual(t, first.Supersedes, "")
 
     # Correcting observation links to the one it corrects.
     _, aerr = addObservation(pool, "duck", "corrected belief", "conversation", first.Id)
@@ -130,7 +130,7 @@ func TestObservationSupersedes(t: reference testing.T)
     obs, err = listObservations(pool, "duck")
     test.AssertNoError(t, err)
     test.AssertEqual(t, len(obs), 2)
-    test.AssertEqual(t, obsRefStr(obs[0].Supersedes), first.Id)
+    test.AssertEqual(t, obs[0].Supersedes, first.Id)
     test.AssertEqual(t, obs[1].Id, first.Id)
 
     # Bogus supersedes id: fail-closed error.
@@ -474,7 +474,7 @@ func TestSupersededByFlag(t: reference testing.T)
     obs, err := listObservations(pool, "duck")
     test.AssertNoError(t, err)
     stale := obs[0]
-    test.AssertEqual(t, obsRefStr(stale.SupersededBy), "")
+    test.AssertEqual(t, stale.SupersededBy, "")
 
     _, aerr = addObservation(pool, "duck", "corrected fact", "conversation", stale.Id)
     test.AssertNoError(t, aerr)
@@ -483,10 +483,10 @@ func TestSupersededByFlag(t: reference testing.T)
     test.AssertNoError(t, err)
     test.AssertEqual(t, len(obs), 2)
     # obs[0] = corrected (newest), obs[1] = stale, flagged.
-    test.AssertEqual(t, obsRefStr(obs[0].Supersedes), stale.Id)
-    test.AssertEqual(t, obsRefStr(obs[0].SupersededBy), "")
+    test.AssertEqual(t, obs[0].Supersedes, stale.Id)
+    test.AssertEqual(t, obs[0].SupersededBy, "")
     test.AssertEqual(t, obs[1].Id, stale.Id)
-    test.AssertEqual(t, obsRefStr(obs[1].SupersededBy), obs[0].Id)
+    test.AssertEqual(t, obs[1].SupersededBy, obs[0].Id)
 
     # hideSuperseded drops the stale one.
     obs, err = listObservationsRange(pool, "duck", "", "", true)
@@ -808,11 +808,11 @@ func TestAddObservationReturnsWrite(t: reference testing.T)
     test.AssertTrue(t, first.Id isnt empty)
     test.AssertEqual(t, first.EntityId, "duck")
     test.AssertEqual(t, first.Source, "conversation")
-    test.AssertTrue(t, obsRefStr(first.Supersedes) is empty)
+    test.AssertTrue(t, first.Supersedes is empty)
 
     second, aerr2 := addObservation(pool, "duck", "two", "conversation", first.Id)
     test.AssertNoError(t, aerr2)
-    test.AssertEqual(t, obsRefStr(second.Supersedes), first.Id)
+    test.AssertEqual(t, second.Supersedes, first.Id)
 
 # assertISO8601 pins the output contract: every stored stamp is ISO 8601
 # UTC ('...T...Z'), never the legacy 'YYYY-MM-DD HH:MM:SS.SSS' shape.

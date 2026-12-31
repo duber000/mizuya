@@ -9,6 +9,7 @@ import "path/filepath"
 import "stdlib/db"
 import "stdlib/env"
 import "stdlib/files"
+import "stdlib/parse"
 import "stdlib/test"
 import "testing"
 
@@ -178,10 +179,10 @@ func TestImportOpenWikiIdempotent(t: reference testing.T)
 
     count, cerr := db.Count(pool, "SELECT count(*) FROM entities")
     test.AssertNoError(t, cerr)
-    test.AssertEqual(t, count as int, 2)
+    test.AssertEqual(t, count, 2)
     relCount, cerr := db.Count(pool, "SELECT count(*) FROM relations")
     test.AssertNoError(t, cerr)
-    test.AssertEqual(t, relCount as int, 2)
+    test.AssertEqual(t, relCount, 2)
     hist, herr := listEntityHistory(pool, "sqlite", 50)
     test.AssertNoError(t, herr)
     test.AssertEqual(t, len(hist), 1)
@@ -253,7 +254,7 @@ func TestImportOKFIdempotent(t: reference testing.T)
     # index.md / log.md are bundle metadata (SPEC §8/§9), not entities.
     count, cerr := db.Count(pool, "SELECT count(*) FROM entities")
     test.AssertNoError(t, cerr)
-    test.AssertEqual(t, count as int, 2)
+    test.AssertEqual(t, count, 2)
 
     # Front-matter mapping: OKF type "Reference" is outside the EntityType
     # enum -> concept; "Tool" binds via the wire key `type` -> tool. The
@@ -270,6 +271,15 @@ func TestImportOKFIdempotent(t: reference testing.T)
     test.AssertEqual(t, inst.Type, "tool")
     test.AssertContains(t, inst.Data, "\"guides\"")
 
+    # `as "stale_after"` alias must bind through parse.YAML (kukicha
+    # v0.86.16+); a silently empty field would go unnoticed otherwise.
+    fmText, _ := splitFrontMatter(
+        "---\ntype: Reference\ntitle: Architecture\nstale_after: 2027-02-01T00:00:00Z\n---\n\n# Architecture\n",
+    )
+    fm, fmErr := parse.YAML of OKFFrontMatter from fmText
+    test.AssertNoError(t, fmErr)
+    test.AssertEqual(t, fm.StaleAfter, "2027-02-01T00:00:00Z")
+
     # Re-import the same bundle: same counts, no duplicate edges, and the
     # no-op upserts must not append duplicate history rows.
     imported2, linked2, err := importOKF(pool, base, "docs", "okf")
@@ -279,7 +289,7 @@ func TestImportOKFIdempotent(t: reference testing.T)
 
     relCount, cerr := db.Count(pool, "SELECT count(*) FROM relations")
     test.AssertNoError(t, cerr)
-    test.AssertEqual(t, relCount as int, 2)
+    test.AssertEqual(t, relCount, 2)
     hist, herr := listEntityHistory(pool, "guides/install", 50)
     test.AssertNoError(t, herr)
     test.AssertEqual(t, len(hist), 1)
