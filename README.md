@@ -411,7 +411,19 @@ version log; `similar` puts `sqlite` first for a database query.
 The repo ships a [Kukicha skill](https://kukicha.org) (`skills/mizuya/`)
 that teaches an agent how to use mizuya as persistent memory — when to
 reach for it, the MCP tools, and the conventions (append-only observations,
-`supersedes` corrections, redaction, archive). Install it with:
+`supersedes` corrections, redaction, archive).
+
+`mizuya init` installs it into the project's skill bases
+(`.agents/skills/mizuya/`, or `.claude/skills/` when only `CLAUDE.md`
+exists) and upserts a `<!-- mizuya:start/end -->` pointer block into
+`AGENTS.md`. The pack is embedded in the binary, so the installed copy
+always matches the `mizuya` that installed it; the install goes through
+Kukicha's `stdlib/skills` (v0.87.3), which validates the pack frontmatter,
+preflights the destination, and swaps it atomically. A destination owned by
+another family — or one with no owner — is refused and left untouched. A
+skill that cannot be installed is a warning, never an init failure.
+
+To install from a published checkout instead:
 
 ```
 kukicha skills add duber000/mizuya
@@ -419,6 +431,8 @@ kukicha skills add duber000/mizuya
 
 The skill source of truth is the `skill Mizuya` block in `main.kuki`;
 `skills/` is regenerated with `kukicha pack .` on every release.
+`kukicha pack` skips `skill.kuki` (the file that embeds the pack), so the
+packed `scripts/` tree still builds.
 
 ## Architecture
 

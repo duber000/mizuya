@@ -54,6 +54,14 @@ import "github.com/ncruces/go-sqlite3/ext/vec1" as vec1ext
 # 0.3.0 release shipped reporting 0.2.0 when the literals drifted.
 const Version = "0.6.0"
 
+# skillInstaller is the project-skill install hook, registered by skill.kuki's
+# init(). It is a variable rather than a direct call so the packed skill tree
+# still builds: `kukicha pack` skips the embed-carrying skill.kuki (its
+# `kuki:embed` cannot resolve inside scripts/), and a direct call would leave
+# the packed tree with `undefined identifier 'installSkill'`. With the hook
+# unregistered, `mizuya init` in a packed tree simply skips the install.
+var skillInstaller: func(string) error
+
 # validEntityTypes is surfaced in CLI flag help and MCP tool schemas — the
 # wire values (lowercase), since those are what --type accepts and what is
 # stored. Built from AllEntityType() so it stays in sync with the enum.
@@ -412,6 +420,14 @@ func doInit(args: cli.Args) error
         db.Close(pool) onerr discard
 
     initDB(pool) onerr explain "cannot initialize schema"
+
+    cwd, wdErr := os.Getwd()
+    if wdErr equals empty and skillInstaller isnt empty
+        skillInstaller(cwd) onerr
+            # The database is the command's contract; a skill that cannot be
+            # installed (a destination owned by another family, a read-only
+            # tree) is a warning, never an init failure.
+            log.Warn("cannot install mizuya skill", "err", error)
 
     if cli.IsJSON(args)
         printJSON({"status": "initialized", "db": dbPath})

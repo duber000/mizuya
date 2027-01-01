@@ -1,0 +1,173 @@
+# mizuya — tests for the skill install on `mizuya init`.
+#
+# The installer delegates to stdlib/skills; these lock in what the delegation
+# must preserve: the committed pack installs complete and writable, the
+# AGENTS.md pointer block is written from the `mizuya` namespace, a re-run
+# leaves AGENTS.md byte-identical, a same-owner destination is refreshed, and
+# a destination owned by another family is refused rather than taken over.
+
+petiole main
+
+import "os"
+import "stdlib/files"
+import "stdlib/string" as strpkg
+import "stdlib/test"
+import "testing"
+
+func skillPathIn(dir: string) string
+    return files.Join(dir, ".agents", "skills", skillPkgName, "SKILL.md")
+
+# `kukicha pack` skips skill.kuki (its kuki:embed cannot resolve inside
+# scripts/), so the packed tree must build without it. The hook indirection in
+# main.kuki is what makes that work: a direct call to installSkill would leave
+# the packed tree with `undefined identifier 'installSkill'`.
+func TestSkillInstallerIsRegisteredByInit(t: reference testing.T)
+    test.AssertTrue(
+        t,
+        skillInstaller isnt empty,
+        "skill.kuki's init() must register the install hook for `mizuya init`",
+    )
+
+func TestInstallSkillWritesPackAndPointer(t: reference testing.T)
+    dir := t.TempDir()
+
+    err := installSkill(dir)
+    test.AssertNoError(t, err)
+
+    skillPath := skillPathIn(dir)
+    test.AssertTrue(t, files.Exists(skillPath), "the skill must be installed into the agents base")
+    installed := files.ReadStringOr(skillPath, "") onerr ""
+    test.AssertTrue(
+        t,
+        strpkg.Contains(installed, "okf_generated_by: kukicha-pack/"),
+        "the installed copy must carry the pack's own frontmatter",
+    )
+    # The pack ships its runnable source tree beside SKILL.md; a stage that
+    # only copied the document would leave a skill that cannot be run.
+    script := files.Join(dir, ".agents", "skills", skillPkgName, "scripts", skillPkgName, "main.kuki")
+    test.AssertTrue(t, files.Exists(script), "the pack's scripts/ tree must be installed too")
+
+    agents := files.ReadStringOr(files.Join(dir, "AGENTS.md"), "") onerr ""
+    test.AssertTrue(
+        t,
+        strpkg.Contains(agents, "<!-- {skillPointerNamespace}:start -->"),
+        "AGENTS.md must carry the pointer block opening marker",
+    )
+    test.AssertTrue(
+        t,
+        strpkg.Contains(agents, "<!-- {skillPointerNamespace}:end -->"),
+        "AGENTS.md must carry the pointer block closing marker",
+    )
+    test.AssertTrue(
+        t,
+        strpkg.Contains(agents, ".agents/skills/{skillPkgName}/SKILL.md"),
+        "the pointer block must name the installed path",
+    )
+
+# The embed reports mode 0444 and stdlib/skills preserves the source mode, so
+# installing the embed directly would leave a read-only tree in every project.
+# installSkill stages the pack first to keep the ordinary mode.
+func TestInstallSkillLeavesAWritableCopy(t: reference testing.T)
+    dir := t.TempDir()
+
+    err := installSkill(dir)
+    test.AssertNoError(t, err)
+
+    info := os.Stat(skillPathIn(dir)) onerr
+        t.Fatalf("cannot stat the installed skill: {error}")
+        return
+
+    test.AssertTrue(
+        t,
+        (info.Mode().Perm() & 0o200) isnt 0,
+        "the installed SKILL.md must be owner-writable, not the embed's 0444",
+    )
+
+func TestInstallSkillIsIdempotent(t: reference testing.T)
+    dir := t.TempDir()
+
+    err := installSkill(dir)
+    test.AssertNoError(t, err)
+    agentsPath := files.Join(dir, "AGENTS.md")
+    first := files.ReadStringOr(agentsPath, "") onerr ""
+
+    err = installSkill(dir)
+    test.AssertNoError(t, err)
+    second := files.ReadStringOr(agentsPath, "") onerr ""
+
+    test.AssertEqual(t, second, first, "a re-run must leave AGENTS.md byte-identical")
+    test.AssertEqual(
+        t,
+        len(strpkg.Split(second, "<!-- {skillPointerNamespace}:start -->")),
+        2,
+        "a re-run must not duplicate the pointer block",
+    )
+
+# A destination installed from an older pack is the same owner family, so the
+# install refreshes it in place — that is how a repacked skill reaches a
+# project that already has one.
+func TestInstallSkillRefreshesSameOwnerDestination(t: reference testing.T)
+    dir := t.TempDir()
+    err := installSkill(dir)
+    test.AssertNoError(t, err)
+
+    skillPath := skillPathIn(dir)
+    stale := files.ReadStringOr(skillPath, "") onerr ""
+    stale = strpkg.ReplaceAll(stale, "kukicha-pack/0.87.", "kukicha-pack/0.86.")
+    stale = strpkg.ReplaceAll(stale, "# Mizuya", "# Stale installed copy")
+    files.WriteString(stale, skillPath) onerr discard
+
+    err = installSkill(dir)
+    test.AssertNoError(t, err, "a same-owner destination must be refreshed")
+
+    refreshed := files.ReadStringOr(skillPath, "") onerr ""
+    test.AssertFalse(
+        t,
+        strpkg.Contains(refreshed, "# Stale installed copy"),
+        "the stale body must be replaced by the pack's current document",
+    )
+
+# A destination owned by another family is a hand-maintained directory, not a
+# mizuya install: the stdlib installer refuses it and the copy is untouched.
+func TestInstallSkillRefusesForeignOwner(t: reference testing.T)
+    dir := t.TempDir()
+    skillDir := files.Join(dir, ".agents", "skills", skillPkgName)
+    files.MkDirAll(skillDir) onerr discard
+    files.WriteString(
+        "---\nname: mizuya\ndescription: A hand-maintained copy.\nmetadata:\n    okf_generated_by: someone-else\n---\n\n# Stale\n",
+        files.Join(skillDir, "SKILL.md"),
+    ) onerr discard
+
+    err := installSkill(dir)
+    test.AssertError(t, err, "a foreign-owned destination must be refused")
+
+    installed := files.ReadStringOr(skillPathIn(dir), "") onerr ""
+    test.AssertTrue(
+        t,
+        strpkg.Contains(installed, "# Stale"),
+        "the refused destination must be left untouched",
+    )
+
+# The committed AGENTS.md carries a compiler-owned kukicha block; installing
+# the mizuya skill must add its own block beside it without disturbing that
+# one.
+func TestInstallSkillPreservesTheCompilerOwnedBlock(t: reference testing.T)
+    dir := t.TempDir()
+    agentsPath := files.Join(dir, "AGENTS.md")
+    compilerBlock := "<!-- kukicha:start -->\nThe language reference.\n<!-- kukicha:end -->\n"
+    files.WriteString(compilerBlock, agentsPath) onerr discard
+
+    err := installSkill(dir)
+    test.AssertNoError(t, err)
+
+    agents := files.ReadStringOr(agentsPath, "") onerr ""
+    test.AssertTrue(
+        t,
+        strpkg.Contains(agents, compilerBlock),
+        "the compiler-owned kukicha block must be preserved verbatim",
+    )
+    test.AssertTrue(
+        t,
+        strpkg.Contains(agents, "<!-- {skillPointerNamespace}:start -->"),
+        "the mizuya pointer block must be added alongside it",
+    )
