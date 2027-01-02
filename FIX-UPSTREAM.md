@@ -21,7 +21,7 @@ Items 2 and 4 were filed on the kukicha beads board
 adjacent issue covered either (all 178 issues searched by title and
 description). They are **local beads items, not Tangled issues**: kukicha's
 AGENTS.md priority-3 rule 12 asks for `tg issue create --repo
-naturastudere.tngl.sh/kukicha`, so promote them there if upstream wants the
+kukicha.tngl.sh/kukicha`, so promote them there if upstream wants the
 public tracker.
 
 Items 1 and 3 are kept below with their original bodies (marked FIXED) so the
