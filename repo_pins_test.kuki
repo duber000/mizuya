@@ -1,0 +1,52 @@
+# mizuya — repo-hygiene guards for the compiler pin.
+#
+# The Dockerfile installs the Kukicha compiler that builds the image, and
+# `kukicha build` extracts that compiler's own stdlib into .kukicha/. A pin
+# that falls behind go.mod therefore does not just look stale: the build
+# fails on a stdlib symbol the older compiler never shipped (stdlib/skills
+# arrived in v0.87.3, and the Dockerfile sat on v0.86.12 for five releases).
+# This pins the two together so the drift fails here instead.
+
+petiole main
+
+import "stdlib/files"
+import "stdlib/regex"
+import "stdlib/string" as strpkg
+import "stdlib/test"
+import "testing"
+
+func goModStdlibPin(t: reference testing.T) string
+    text := files.ReadStringOr("go.mod", "") onerr panic "{error}"
+    pin := regex.MustCompile("kukicha\\.org/stdlib v([0-9.]+)").FindGroupsOr(text, empty list of string)
+    if len(pin) < 2
+        t.Fatalf("cannot read the kukicha.org/stdlib require from go.mod")
+        return ""
+    return pin[1]
+
+func dockerfileCompilerPin(t: reference testing.T) string
+    text := files.ReadStringOr("Dockerfile", "") onerr panic "{error}"
+    pin := regex.MustCompile("ARG KUKICHA_VERSION=([0-9.]+)").FindGroupsOr(text, empty list of string)
+    if len(pin) < 2
+        t.Fatalf("cannot read ARG KUKICHA_VERSION from the Dockerfile")
+        return ""
+    return pin[1]
+
+func TestDockerfileCompilerPinMatchesGoMod(t: reference testing.T)
+    goModPin := goModStdlibPin(t)
+    dockerPin := dockerfileCompilerPin(t)
+    test.AssertEqual(
+        t,
+        dockerPin,
+        goModPin,
+        "the Dockerfile compiler pin must match the go.mod stdlib pin — a stale compiler cannot build this repo",
+    )
+
+# The Dockerfile must install the compiler from the ARG, not a hardcoded
+# version: a literal there is what drifted unnoticed in the first place.
+func TestDockerfileInstallsCompilerFromArg(t: reference testing.T)
+    text := files.ReadStringOr("Dockerfile", "") onerr panic "{error}"
+    test.AssertTrue(
+        t,
+        strpkg.Contains(text, 'kukicha.org/kukicha/cmd/kukicha@v${KUKICHA_VERSION}'),
+        "the Dockerfile must install the compiler from ARG KUKICHA_VERSION",
+    )
